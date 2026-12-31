@@ -1,0 +1,90 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Семья на одной волне</title>
+<style>
+body{margin:0;background:#1d1a4a;color:#f4f6ff;font-family:system-ui,sans-serif;font-size:18px;padding:1em;text-align:center}
+body.tv{font-size:2.2vw}
+h1{font-size:1.8em;margin:.4em 0}
+button,input{font:inherit;border:0;border-radius:.5em;padding:.7em;width:100%;max-width:24em;margin:.3em 0;box-sizing:border-box}
+button{background:#ff9324;color:#1d1a4a;font-weight:700;cursor:pointer}
+.g{display:flex;flex-wrap:wrap;justify-content:center;max-width:48em;margin:1em auto}
+.o{background:#312d70;border-radius:.6em;padding:.8em;margin:.3em;width:42%}
+.o.win{background:#ff9324;color:#1d1a4a}
+.o small{display:block;font-weight:700;min-height:1.4em}
+.p{display:inline-block;margin:.4em .8em}
+#qr img{width:14em;height:14em;image-rendering:pixelated}
+</style><body><div id="app">Подключаюсь…</div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+var Q=[["Выигрыш в миллион. Первая трата?", "Машина|Ремонт|Путешествие|Отложить и молчать"], ["Идеальный выходной?", "Диван и кино|Природа|Гости|Полезные дела"], ["Что съест первым за новогодним столом?", "Оливье|Селёдку под шубой|Бутерброд с икрой|Мандарин"], ["Куда бы поехать прямо завтра?", "Море|Горы|Большой город|Дача"], ["Что раздражает сильнее всего?", "Опоздания|Беспорядок|Громкие звуки|Когда перебивают"], ["Какая суперсила нужнее?", "Летать|Читать мысли|Не уставать|Останавливать время"], ["Кем бы стать на один день?", "Президентом|Артистом|Космонавтом|Котом"], ["Что возьмёт на необитаемый остров?", "Нож|Книгу|Удочку|Близкого человека"], ["Сломалась техника. Что сделает?", "Починит сам(а)|Вызовет мастера|Позовёт родных|Купит новую"], ["Лучший подарок?", "Деньги|Сюрприз|Нужная вещь|Впечатление"], ["Что делает, когда не спится?", "Телефон|Холодильник|Думает о жизни|Телевизор"], ["Какой питомец подошёл бы?", "Собака|Кот|Попугай|Никакого"], ["Любимое время года?", "Зима|Весна|Лето|Осень"], ["Первым делом утром 1 января?", "Спать дальше|Доедать салаты|Гулять|Убирать"], ["Что спеть в караоке?", "Советский хит|Что-то из 90-х|Новинку|Ни за что не петь"], ["В чём настоящий талант?", "Готовить|Чинить|Убеждать|Всё организовать"], ["Что скорее потеряет?", "Ключи|Телефон|Очки|Ничего не теряет"], ["Мечта на 2027 год?", "Большая поездка|Крупная покупка|Здоровье и спокойствие|Новое дело"], ["Как ведёт себя в пробке?", "Спокоен как удав|Ворчит|Ищет объезд|Поёт"], ["Без чего не прожить неделю?", "Кофе или чай|Интернет|Сладкое|Общение"]], L="ABCD";
+function rnd(){return Math.random().toString(36).slice(2,10)}
+var TV=!location.hash, room=TV?(localStorage.room||(localStorage.room=rnd())):location.hash.slice(1);
+var pid=localStorage.pid||(localStorage.pid=rnd());
+var T="volna-ny/"+room, S=null, V=null, last="", online=false, seen=0;
+if(TV){document.body.className="tv";
+ try{S=JSON.parse(localStorage.state)}catch(e){}
+ if(!S)S={players:[],phase:"lobby",round:0,votes:{},deck:[],q:null}}
+var c=mqtt.connect("wss://broker.emqx.io:8084/mqtt");
+c.on("connect",function(){online=true;c.subscribe(T+(TV?"/in":"/out"));TV?push():draw()});
+c.on("close",function(){online=false;draw()});
+c.on("message",function(t,m){var d;try{d=JSON.parse(m)}catch(e){return}
+ if(TV){act(d)}else{V=d;seen=Date.now();draw()}});
+function hero(){return S.players[(S.round-1)%S.players.length]}
+function find(id){return (V||S).players.filter(function(p){return p.id===id})[0]}
+function act(d){
+ if(d.t==="join"&&S.phase==="lobby"&&d.pid&&!find2(d.pid)&&S.players.length<8)
+  S.players.push({id:String(d.pid),name:String(d.name).slice(0,14),score:0,gain:0});
+ if(d.t==="vote"&&S.phase==="vote"&&d.round===S.round&&find2(d.pid)&&[0,1,2,3].indexOf(d.v)>=0&&!(d.pid in S.votes)){
+  S.votes[d.pid]=d.v;if(Object.keys(S.votes).length===S.players.length)reveal()}
+ if(d.t==="next"&&d.round===S.round&&S.phase!=="vote"&&S.players.length>1)next();
+ push()}
+function find2(id){return S.players.filter(function(p){return p.id===id})[0]}
+function next(){
+ if(!S.deck.length)S.deck=Q.map(function(q,i){return i}).sort(function(){return Math.random()-.5});
+ S.q=Q[S.deck.pop()];S.round++;S.phase="vote";S.votes={};S.players.forEach(function(p){p.gain=0})}
+function reveal(){
+ var h=hero(),ok=S.players.filter(function(p){return p!==h&&S.votes[p.id]===S.votes[h.id]});
+ ok.forEach(function(p){p.gain=1});if(ok.length===1||ok.length===2)h.gain=1;
+ S.players.forEach(function(p){p.score+=p.gain});S.phase="reveal"}
+function view(){var h=S.round?hero():null,shown=S.phase==="reveal";
+ return{phase:S.phase,round:S.round,q:S.q,hero:h&&{id:h.id,name:h.name},players:S.players.map(function(p){
+  return{id:p.id,name:p.name,score:p.score,gain:p.gain,voted:p.id in S.votes,vote:shown?S.votes[p.id]:null}})}}
+function push(){localStorage.state=JSON.stringify(S);if(online)c.publish(T+"/out",JSON.stringify(view()));draw()}
+function send(d){d.pid=pid;if(TV)act(d);else c.publish(T+"/in",JSON.stringify(d))}
+function join(){var n=document.getElementById("n").value.trim();if(n)send({t:"join",name:n})}
+function vote(v){send({t:"vote",v:v,round:V.round})}
+function nextBtn(){send({t:"next",round:(V||S).round})}
+function reset(){localStorage.removeItem("state");localStorage.removeItem("room");location.reload()}
+function esc(s){return String(s).replace(/[&<>"]/g,function(x){return "&#"+x.charCodeAt(0)+";"})}
+function draw(){
+ var s=TV?view():V, h="";
+ if(!s){h="<p>Ищу игру… Откройте сайт на телеке и отсканируйте код.</p>"}
+ else{
+  var me=s.players.filter(function(p){return p.id===pid})[0];
+  var scores=s.players.map(function(p){return '<span class="p">'+esc(p.name)+": <b>"+(+p.score)+"</b>"+(p.gain?" (+1)":"")+"</span>"}).join("");
+  var names=s.players.map(function(p){return esc(p.name)}).join(", ");
+  var go=s.players.length>1?'<button onclick="nextBtn()">'+(s.round?"Следующий вопрос":"Начать игру")+"</button>":"";
+  if(!TV&&!me){h=s.phase==="lobby"?'<h1>Как вас зовут?</h1><input id="n" maxlength="14"><button onclick="join()">Войти в игру</button>':"<p>Игра уже идёт</p>"}
+  else if(s.phase==="lobby"){h="<h1>Семья на одной волне</h1>";
+   if(TV){var url=location.href.split("#")[0]+"#"+room,qr=qrcode(0,"M");qr.addData(url);qr.make();
+    h+='<div id="qr">'+qr.createImgTag(6)+"</div><p>Наведите камеру телефона на код<br><small>"+esc(url)+"</small></p>"}
+   h+="<p>"+(names||"Пока никого")+"</p>"+go}
+  else{
+   var shown=s.phase==="reveal",right=null;
+   s.players.forEach(function(p){if(shown&&p.id===s.hero.id)right=p.vote});
+   h="<p>Раунд "+(+s.round)+". Отвечаем про игрока: <b>"+esc(s.hero.name)+"</b></p><h1>"+esc(s.q[0])+"</h1>";
+   var opts=s.q[1].split("|");
+   if(TV||shown)h+='<div class="g">'+opts.map(function(o,i){return '<div class="o '+(right===i?"win":"")+'">'+L[i]+". "+esc(o)+"<small>"+s.players.filter(function(p){return p.vote===i}).map(function(p){return esc(p.name)}).join(", ")+"</small></div>"}).join("")+"</div>";
+   else if(!me.voted)h+=opts.map(function(o,i){return '<button onclick="vote('+i+')">'+L[i]+". "+esc(o)+"</button>"}).join("");
+   else h+="<p>Голос принят. Смотрите на телек.</p>";
+   if(shown)h+="<p>"+scores+"</p>"+go;
+   else if(TV)h+="<p>"+s.players.map(function(p){return '<span class="p">'+(p.voted?"✅ ":"⏳ ")+esc(p.name)+"</span>"}).join("")+"</p>";
+  }
+  if(TV)h+='<p><button style="width:auto;opacity:.6;font-size:.6em" onclick="reset()">Новая игра</button></p>';
+ }
+ if(!online)h="<p>Нет связи, переподключаюсь…</p>"+h;
+ if(h!==last){last=h;document.getElementById("app").innerHTML=h}
+}
+addEventListener("hashchange",function(){location.reload()});
+if(!TV)setInterval(function(){if(online&&Date.now()-seen>3000)c.publish(T+"/in",'{"t":"hi"}')},1500);
+</script></body></html>
