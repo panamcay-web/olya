@@ -14,7 +14,7 @@ assert.equal((await call('/api/join',{room,name:'САША'}))[0],409);
 let st=(await call('/api/state?room='+room,undefined,host.token))[1];assert.equal(st.players.length,4);assert.equal(st.phase,'lobby');
 assert.equal((await call('/api/control',{room,action:'start'},playerTokens[1]))[0],403);
 st=(await call('/api/control',{room,action:'start'},host.token))[1];assert.equal(st.phase,'question');assert.equal(st.question.correct,null);assert.equal(st.question.voters,null);
-const [s1,v1]=await call('/api/state?room='+room,undefined,playerTokens[0]);assert.equal(s1,200);assert.equal(v1.me.name,'Саша');assert.equal(v1.me.isAdmin,true);assert.equal(v1.question.audio,'/voice/0.m4a');assert.equal(v1.question.correct,null);
+const [s1,v1]=await call('/api/state?room='+room,undefined,playerTokens[0]);assert.equal(s1,200);assert.equal(v1.me.name,'Саша');assert.equal(v1.me.isAdmin,true);assert.equal(v1.question.audio,'/voice-v2/0.m4a');assert.equal(v1.question.correct,null);
 assert.equal((await call('/api/join',{room,name:'Гость'}))[0],409);
 assert.equal((await call('/api/answer',{room,number:2,choice:2},playerTokens[0]))[0],409);
 for(let i=0;i<4;i++){assert.equal((await call('/api/answer',{room,number:1,choice:i===0?2:1},playerTokens[i]))[0],200)}
@@ -23,6 +23,13 @@ st=(await call('/api/state?room='+room,undefined,host.token))[1];assert.equal(st
 assert.equal((await call('/api/control',{room,action:'next'},host.token))[0],403);assert.equal((await call('/api/control',{room,action:'next'},playerTokens[1]))[0],403);
 for(let n=2;n<=50;n++){let [status,state]=await call('/api/control',{room,action:'next'},playerTokens[0]);assert.equal(status,200);assert.equal(state.number,n);assert.equal(state.question.correct,null);assert.equal((await call('/api/answer',{room,number:n,choice:0},playerTokens[0]))[0],200);[status,state]=await call('/api/control',{room,action:'reveal'},host.token);assert.equal(status,200);assert.equal(state.phase,'reveal');assert.notEqual(state.question.correct,null)}
 st=(await call('/api/control',{room,action:'next'},playerTokens[0]))[1];assert.equal(st.phase,'finished');assert.equal(st.total,50);
+for (const [count,total,start,last] of [[51,50,50,99],[100,100,0,99]]) {
+const [status,h]=await call('/api/create',{count,seconds:60});assert.equal(status,200);
+const [join,admin]=await call('/api/join',{room:h.code,name:'Саша'});assert.equal(join,200);
+let [init,v]=await call('/api/control',{room:h.code,action:'start'},admin.token);assert.equal(init,200);assert.equal(v.total,total);assert.equal(v.question.audio,'/voice-v2/'+start+'.m4a');assert(!/[«»"\\\\]/.test(v.question.speech));
+for(let n=1;n<=total;n++){assert.equal(v.question.correct,null);assert.equal((await call('/api/answer',{room:h.code,number:n,choice:0},admin.token))[0],200);let [s,r]=await call('/api/state?room='+h.code,undefined,h.token);assert.equal(s,200);assert.equal(r.phase,'reveal');if(n===total)assert.equal(r.question.audio,'/voice-v2/'+last+'.m4a');[s,v]=await call('/api/control',{room:h.code,action:'next'},admin.token);assert.equal(s,200);}
+assert.equal(v.phase,'finished');assert.equal(v.total,total);
+}
 const qr=await worker.fetch(new Request('https://family-newyear-quiz-2027.agreeableforge2049.chatgpt.site/qr?room='+room),env);assert.equal(qr.status,200);assert.equal(qr.headers.get('content-type'),'image/png');assert.deepEqual([...new Uint8Array(await qr.arrayBuffer()).slice(0,8)],[137,80,78,71,13,10,26,10]);
 const h=await worker.fetch(new Request('https://example.com/play'),env);const html=await h.text();assert.match(html,/Семейная битва/);assert(!html.includes('виноградин по традиции'));
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];new Function(script);
