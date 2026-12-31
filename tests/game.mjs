@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {createClient} from '@libsql/client';
+import {initialize} from '../lib/db.mjs';
+import {handler} from '../lib/handler.mjs';
+const client=createClient({url:'file::memory:',intMode:'number'});
+const db=await initialize(client);
+await initialize(client); // idempotent startup
+const worker={fetch:(request)=>handler(new URL(request.url).pathname,async()=>db).fetch(request)};
+const env={};
+async function call(path,body,token){const r=await worker.fetch(new Request('https://family-newyear-quiz-2027.agreeableforge2049.chatgpt.site'+path,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json','x-game-token':token??''},body:body===undefined?undefined:JSON.stringify(body)}),env);return [r.status,await r.json()];}
+const [created,host]=await call('/api/create',{count:50,seconds:30});assert.equal(created,200);const room=host.code;
+const playerTokens=[];for(const name of ['Саша','Девушка','Мама','Папа']){const [status,p]=await call('/api/join',{room,name});assert.equal(status,200);playerTokens.push(p.token)}
+assert.equal((await call('/api/join',{room,name:'Саша'}))[0],409);
+let st=(await call('/api/state?room='+room,undefined,host.token))[1];assert.equal(st.players.length,4);assert.equal(st.phase,'lobby');
+assert.equal((await call('/api/control',{room,action:'start'},playerTokens[0]))[0],403);
+st=(await call('/api/control',{room,action:'start'},host.token))[1];assert.equal(st.phase,'question');assert.equal(st.question.correct,null);assert.equal(st.question.voters,null);
+const [s1,v1]=await call('/api/state?room='+room,undefined,playerTokens[0]);assert.equal(s1,200);assert.equal(v1.me.name,'Саша');assert.equal(v1.question.correct,null);
+assert.equal((await call('/api/join',{room,name:'Гость'}))[0],409);
+assert.equal((await call('/api/answer',{room,number:2,choice:2},playerTokens[0]))[0],409);
+for(let i=0;i<4;i++){assert.equal((await call('/api/answer',{room,number:1,choice:i===0?2:1},playerTokens[i]))[0],200)}
+assert.equal((await call('/api/answer',{room,number:1,choice:2},playerTokens[0]))[0],409);
+st=(await call('/api/state?room='+room,undefined,host.token))[1];assert.equal(st.phase,'reveal');assert.equal(st.question.correct,2);assert.equal(st.players[0].name,'Саша');assert.equal(st.players[0].score,1);assert.deepEqual(st.question.counts,[0,3,1,0]);assert.deepEqual(st.question.voters[0],[]);assert.deepEqual(new Set(st.question.voters[1]),new Set(['Девушка','Мама','Папа']));assert.deepEqual(st.question.voters[2],['Саша']);assert.deepEqual(st.question.voters[3],[]);
+for(let n=2;n<=50;n++){let [status,state]=await call('/api/control',{room,action:'next'},host.token);assert.equal(status,200);assert.equal(state.number,n);assert.equal(state.question.correct,null);assert.equal((await call('/api/answer',{room,number:n,choice:0},playerTokens[0]))[0],200);[status,state]=await call('/api/control',{room,action:'reveal'},host.token);assert.equal(status,200);assert.equal(state.phase,'reveal');assert.notEqual(state.question.correct,null)}
+st=(await call('/api/control',{room,action:'next'},host.token))[1];assert.equal(st.phase,'finished');assert.equal(st.total,50);
+const qr=await worker.fetch(new Request('https://family-newyear-quiz-2027.agreeableforge2049.chatgpt.site/qr?room='+room),env);assert.equal(qr.status,200);assert.equal(qr.headers.get('content-type'),'image/svg+xml');assert.match(await qr.text(),/viewBox="0 0 45 45"/);
+const h=await worker.fetch(new Request('https://example.com/play'),env);const html=await h.text();assert.match(html,/Семейная битва/);assert(!html.includes('виноградин по традиции'));
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];new Function(script);
+assert.equal((await handler('/api/state',async()=>undefined).fetch(new Request('https://quiz.example/api/state?room='+room))).status,503);
+const publicHtml=await (await import('node:fs/promises')).readFile('public/index.html','utf8');
+assert.match(publicHtml,/ПРАВИЛЬНЫЙ ОТВЕТ/);assert(!publicHtml.includes('виноградин по традиции'));
+client.close();
+console.log('OK: four players, duplicate protection, room isolation/auth, all 50 questions, timer/reveal, final ranking, QR SVG, no answer in client HTML, JS parse.');
