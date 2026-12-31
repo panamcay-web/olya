@@ -1,0 +1,1 @@
+Voice: Silero Team, Silero Models v5_6_ru, speaker eugene. https://github.com/snakers4/silero-models — CC BY-NC, generated for a free non-commercial family quiz. Audio generated offline; no runtime external services.
