@@ -16,7 +16,7 @@ button{background:#ff9324;color:#1d1a4a;font-weight:700;cursor:pointer}
 <script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
-var Q=[["🕛⏳🖐️", "Пять минут", "Гурченко"], ["🐎🐎🐎❄️", "Три белых коня", "Долина"], ["🌹💯💯🎨", "Миллион алых роз", "Пугачева"], ["🎉🥂📅✨", "Happy New Year", "ABBA"], ["🎄💔🎁", "Last Christmas", "Wham"], ["🐻🐻🌍🔄", "Песенка о медведях", "Ведищева"], ["🏝️🙅🍀", "Остров невезения", "Миронов"], ["🐇🌿🌕", "Песня про зайцев", "Никулин"], ["🤡🎪🎭", "Арлекино", "Пугачева"], ["🏡✉️🌲", "Вологда", "Песняры"], ["⚪🌹🥶", "Белые розы", "Ласковый май"], ["🧊🚢💔", "Айсберг", "Пугачева"], ["👩🙏🇮🇹", "Mamma Maria", "Ricchi"], ["🚀🪟🌍🌱", "Трава у дома", "Земляне"]], L="ABCD";
+var Q=[["5️⃣ ⏱️ 🎄", "Пять минут", "Гурченко"], ["3️⃣ ⚪ 🐎", "Три белых коня", "Долина"], ["1 000 000 🔴 🌹", "Миллион алых роз", "Пугачева"], ["😊 🆕 🗓️", "Happy New Year", "ABBA"], ["⏮️ 🎄", "Last Christmas", "Wham"], ["🎵 🐻🐻 🌍", "Песенка о медведях", "Ведищева"], ["🏝️ 👎 🍀", "Остров невезения", "Миронов"], ["🐇🐇 🌾 🌙", "Песня про зайцев", "Никулин"], ["🤡 🎪 😂😢", "Арлекино", "Пугачева"], ["🖤👀 ❓ 🏡🌲", "Вологда", "Песняры"], ["⚪ ⚪ 🌹🌹", "Белые розы", "Ласковый май"], ["🧊 ⛰️ 🌊", "Айсберг", "Пугачева"], ["👩 🇮🇹 Ⓜ️", "Mamma Maria", "Ricchi"], ["🌱 🏠 🚀", "Трава у дома", "Земляне"]], L="ABCD";
 function rnd(){return Math.random().toString(36).slice(2,10)}
 if(location.hash)localStorage.mjoin=location.hash.slice(1);
 else if(localStorage.mjoin)history.replaceState(null,"","#"+localStorage.mjoin);
@@ -50,16 +50,17 @@ function next(){
 function reveal(){
  var first=true;S.order.forEach(function(id){if(S.votes[id]===S.right){find2(id).gain=first?2:1;first=false}});
  S.players.forEach(function(p){p.score+=p.gain});S.phase="reveal";play()}
-var audio=new Audio(), status="";
-function play(){
+var audio=new Audio(), status="", unlocked=false;
+function play(retry){
  var s=Q[S.song], n=S.round;status="Ищу песню…";
  window.found=function(d){if(S.round!==n||S.phase!=="reveal")return;
   var t=(d.results||[]).filter(function(r){return r.previewUrl})[0];
+  if(!t&&!retry){play(true);return}
   if(!t){status="Отрывок не нашёлся, напойте сами";draw();return}
   status="Играет: "+t.artistName+", "+t.trackName;audio.src=t.previewUrl;
   var p=audio.play();if(p)p.catch(function(){status="Нажмите «Включить песню»";draw()});draw()};
  var e=document.createElement("script");
- e.src="https://itunes.apple.com/search?media=music&entity=song&limit=5&callback=found&term="+encodeURIComponent(s[1]+" "+s[2]);
+ e.src="https://itunes.apple.com/search?media=music&entity=song&limit=5&callback=found&term="+encodeURIComponent(retry?s[1]:s[1]+" "+s[2]);
  e.onerror=function(){status="Отрывок не загрузился";draw()};document.body.appendChild(e)}
 function view(){var shown=S.phase==="reveal";
  return{phase:S.phase,round:S.round,q:S.q,right:shown?S.right:null,left:S.deck.length,players:S.players.map(function(p){
@@ -68,7 +69,7 @@ function push(){localStorage.mstate=JSON.stringify(S);if(online)c.publish(T+"/ou
 function send(d){d.pid=pid;if(TV)act(d);else c.publish(T+"/in",JSON.stringify(d))}
 function join(){var n=document.getElementById("n").value.trim();if(n)send({t:"join",name:n})}
 function vote(v){send({t:"vote",v:v,round:V.round})}
-function nextBtn(){audio.pause();if(TV&&!audio.src){var u=audio.play();if(u)u.catch(function(){})}send({t:"next",round:(V||S).round})}
+function nextBtn(){audio.pause();if(TV&&!unlocked){unlocked=true;audio.src="data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";var u=audio.play();if(u)u.catch(function(){})}send({t:"next",round:(V||S).round})}
 function reset(){if(confirm("Начать новую игру? Счёт обнулится.")){localStorage.removeItem("mstate");location.reload()}}
 function esc(s){return String(s).replace(/[&<>"]/g,function(x){return "&#"+x.charCodeAt(0)+";"})}
 function draw(){
