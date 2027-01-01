@@ -23,11 +23,11 @@ st=(await call('/api/state?room='+room,undefined,host.token))[1];assert.equal(st
 assert.equal((await call('/api/control',{room,action:'next'},host.token))[0],403);assert.equal((await call('/api/control',{room,action:'next'},playerTokens[1]))[0],403);
 for(let n=2;n<=50;n++){let [status,state]=await call('/api/control',{room,action:'next'},playerTokens[0]);assert.equal(status,200);assert.equal(state.number,n);assert.equal(state.question.correct,null);assert.equal((await call('/api/answer',{room,number:n,choice:0},playerTokens[0]))[0],200);[status,state]=await call('/api/control',{room,action:'reveal'},host.token);assert.equal(status,200);assert.equal(state.phase,'reveal');assert.notEqual(state.question.correct,null)}
 st=(await call('/api/control',{room,action:'next'},playerTokens[0]))[1];assert.equal(st.phase,'finished');assert.equal(st.total,50);
-for (const [count,total,start,last] of [[51,50,179,228],[100,100,129,228],[10,10,129,170],[20,20,129,172],[52,50,229,278],[150,150,129,278]]) {
+for (const [count,total,start,last] of [[51,50,179,228],[100,100,129,228],[10,10,129,170],[20,20,129,172],[52,50,279,328],[150,150,129,328]]) {
 const [status,h]=await call('/api/create',{count,seconds:60});assert.equal(status,200);
 const [join,admin]=await call('/api/join',{room:h.code,name:'Саша'});assert.equal(join,200);
-let [init,v]=await call('/api/control',{room:h.code,action:'start'},admin.token);assert.equal(init,200);assert.equal(v.total,total);assert.equal(v.question.audio,(start>=229?'/voice-v5/':'/voice-v4/')+start+'.m4a');assert(!/[«»"\\\\]/.test(v.question.speech));
-for(let n=1;n<=total;n++){assert.equal(v.question.correct,null);assert.equal((await call('/api/answer',{room:h.code,number:n,choice:0},admin.token))[0],200);let [s,r]=await call('/api/control',{room:h.code,action:'reveal'},h.token);assert.equal(s,200);assert.equal(r.phase,'reveal');if(n===total)assert.equal(r.question.audio,(last>=229?'/voice-v5/':'/voice-v4/')+last+'.m4a');[s,v]=await call('/api/control',{room:h.code,action:'next'},admin.token);assert.equal(s,200);}
+let [init,v]=await call('/api/control',{room:h.code,action:'start'},admin.token);assert.equal(init,200);assert.equal(v.total,total);assert.equal(v.question.audio,(start>=279?'/voice-v6/':start>=229?'/voice-v5/':'/voice-v4/')+start+'.m4a');assert(!/[«»"\\\\]/.test(v.question.speech));
+for(let n=1;n<=total;n++){assert.equal(v.question.correct,null);assert.equal((await call('/api/answer',{room:h.code,number:n,choice:0},admin.token))[0],200);let [s,r]=await call('/api/control',{room:h.code,action:'reveal'},h.token);assert.equal(s,200);assert.equal(r.phase,'reveal');if(n===total)assert.equal(r.question.audio,(last>=279?'/voice-v6/':last>=229?'/voice-v5/':'/voice-v4/')+last+'.m4a');[s,v]=await call('/api/control',{room:h.code,action:'next'},admin.token);assert.equal(s,200);}
 assert.equal(v.phase,'finished');assert.equal(v.total,total);
 }
 for (const [count,firstIdx] of [[50,0],[51,50],[150,0],[151,110],[200,0],[250,129],[251,179],[300,129]]) {
@@ -41,6 +41,7 @@ for (const [count,firstIdx] of [[50,0],[51,50],[150,0],[151,110],[200,0],[250,12
 
 for(const base of [15,20,30,45,60]){
  const [status,h]=await call('/api/create',{count:52,seconds:base});assert.equal(status,200);
+ await db.prepare('UPDATE rooms SET count=352 WHERE code=?').bind(h.code).run();
  const [,a]=await call('/api/join',{room:h.code,name:'Саша'});
  const [,b]=await call('/api/join',{room:h.code,name:'Мама'});
  let [st,v]=await call('/api/control',{room:h.code,action:'start'},h.token);
@@ -59,6 +60,21 @@ for(const base of [15,20,30,45,60]){
  const origNow=Date.now;try{Date.now=()=>v.deadline+1;assert.equal((await call('/api/cancel',{room:h.code,number:1},a.token))[0],409);let t=(await call('/api/state?room='+h.code,undefined,h.token))[1];assert.equal(t.phase,'reveal');}finally{Date.now=origNow;}
  for(let n=2;n<=24;n++){[st,v]=await call('/api/control',{room:h.code,action:'next'},a.token);assert.equal(st,200);assert.equal(v.number,n);assert.equal(v.seconds,n<=23?base*2:base);assert.equal(v.doubleTime,n<=23);await call('/api/control',{room:h.code,action:'reveal'},h.token);}
 }
+for(const base of [15,20,30,45,60]){
+ const [,h]=await call('/api/create',{count:52,seconds:base});
+ const [,a]=await call('/api/join',{room:h.code,name:'Саша'});
+ let [st,v]=await call('/api/control',{room:h.code,action:'start'},h.token);
+ const seen=new Set();
+ for(let n=1;n<=50;n++){
+  assert.equal(st,200);assert.equal(v.number,n);assert.equal(v.seconds,base);assert.equal(v.doubleTime,false);assert.equal(v.question.audio,'/voice-v6/'+(278+n)+'.m4a');assert.equal(v.canChange,true);assert(!seen.has(v.question.text));seen.add(v.question.text);
+  assert.equal((await call('/api/answer',{room:h.code,number:n,choice:1},a.token))[0],200);
+  assert.equal((await call('/api/cancel',{room:h.code,number:n},a.token))[0],200);
+  assert.equal((await call('/api/answer',{room:h.code,number:n,choice:0},a.token))[0],200);
+  await call('/api/control',{room:h.code,action:'reveal'},h.token);
+  [st,v]=await call('/api/control',{room:h.code,action:'next'},a.token);
+ }
+ assert.equal(v.phase,'finished');
+}
 const qr=await worker.fetch(new Request('https://family-newyear-quiz-2027.agreeableforge2049.chatgpt.site/qr?room='+room),env);assert.equal(qr.status,200);assert.equal(qr.headers.get('content-type'),'image/png');assert.deepEqual([...new Uint8Array(await qr.arrayBuffer()).slice(0,8)],[137,80,78,71,13,10,26,10]);
 const h=await worker.fetch(new Request('https://example.com/play'),env);const html=await h.text();assert.match(html,/Семейная битва/);assert(!html.includes('виноградин по традиции'));
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];new Function(script);
@@ -67,4 +83,5 @@ const publicHtml=await (await import('node:fs/promises')).readFile('public/index
 assert.match(publicHtml,/ПРАВИЛЬНЫЙ ОТВЕТ/);assert(!publicHtml.includes('виноградин по традиции'));
 client.close();
 console.log('OK: four players, duplicate protection, room isolation/auth, all new modes and legacy mapping, timer/reveal, final ranking, QR PNG, no answer in client HTML, JS parse.');
+
 

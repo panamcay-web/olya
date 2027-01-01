@@ -17,19 +17,19 @@ async function advanceIfNeeded(db,r){
   return await getRoom(db,r.code);
  }return r;
 }
-function selection(r){return r.count>300?r.count-300:r.count>200?r.count-200:r.count>100?r.count-100:r.count;}
+function selection(r){return r.count>600?r.count-600:r.count>300?r.count-300:r.count>200?r.count-200:r.count>100?r.count-100:r.count;}
 function totalCount(r){return [51,52].includes(selection(r))?50:selection(r);}
 function slotIndex(r){const c=selection(r);return c===52?100+r.qidx:c===51?50+r.qidx:c===10?Math.floor(r.qidx/2)*10+(r.qidx%2):c===20?Math.floor(r.qidx/4)*10+(r.qidx%4):r.qidx;}
-function realIndex(r){const slot=slotIndex(r); return r.count>200?129+slot:r.count>100?FAMILY_MAP[slot]:slot;}
+function realIndex(r){const slot=slotIndex(r); return r.count>600&&slot>=100?179+slot:r.count>200?129+slot:r.count>100?FAMILY_MAP[slot]:slot;}
 function timedSeconds(r){return r.seconds*(r.count>300&&DOUBLE_TIME.has(realIndex(r))?2:1);}
-function questionCategory(r){const slot=slotIndex(r);return r.count>200?(slot>=100?THIRD_CATEGORIES[Math.floor((slot-100)/10)]:MEDIUM_CATEGORIES[Math.floor(slot/10)]):CATEGORIES[Math.floor(slot/10)];}
+function questionCategory(r){const slot=slotIndex(r);return r.count>200?(slot>=100?(r.count>600?HUMAN_CATEGORIES:THIRD_CATEGORIES)[Math.floor((slot-100)/10)]:MEDIUM_CATEGORIES[Math.floor(slot/10)]):CATEGORIES[Math.floor(slot/10)];}
 async function state(db,r,token){
  r=await advanceIfNeeded(db,r);
  const show=r.phase==="reveal"||r.phase==="finished", idx=realIndex(r), q=QUESTIONS[idx];
  const players=await all(db,"SELECT p.id,p.name,COALESCE(SUM(CASE WHEN a.qidx<? OR (?=1 AND a.qidx=?) THEN a.correct ELSE 0 END),0) AS score,COALESCE(SUM(CASE WHEN (a.qidx<? OR (?=1 AND a.qidx=?)) AND a.correct=1 THEN a.elapsed ELSE 0 END),0) AS speed,MAX(CASE WHEN a.qidx=? THEN 1 ELSE 0 END) AS answered FROM players p LEFT JOIN answers a ON a.player=p.id AND a.room=p.room WHERE p.room=? GROUP BY p.id,p.name ORDER BY score DESC,speed ASC,p.created_at ASC",r.qidx,show?1:0,r.qidx,r.qidx,show?1:0,r.qidx,r.qidx,r.code);
  let me=null;if(token&&token!==r.host_token){const p=await first(db,"SELECT id,name FROM players WHERE room=? AND token=?",r.code,token);if(p){const a=await first(db,"SELECT choice,correct FROM answers WHERE room=? AND player=? AND qidx=?",r.code,p.id,r.qidx);me={id:p.id,name:p.name,isAdmin:adminName(p.name),choice:a?a.choice:null,correct:show&&a?!!a.correct:null,score:players.find(x=>x.id===p.id)?.score??0};}}
  let counts=null,voters=null;if(show&&q){voters=[[],[],[],[]];for(const a of await all(db,"SELECT a.choice,p.name FROM answers a JOIN players p ON p.id=a.player AND p.room=a.room WHERE a.room=? AND a.qidx=? ORDER BY p.created_at,p.id",r.code,r.qidx))voters[a.choice].push(a.name);counts=voters.map(v=>v.length);}
- return {code:r.code,phase:r.phase,number:r.qidx+1,total:totalCount(r),deadline:r.deadline,seconds:r.phase==="lobby"?r.seconds:timedSeconds(r),baseSeconds:r.seconds,canChange:r.count>300,doubleTime:r.count>300&&timedSeconds(r)>r.seconds&&r.phase!=="lobby",serverTime:now(),category:questionCategory(r),question:r.phase==="question"||r.phase==="reveal"?{text:q[0],audio:(idx>=229?"/voice-v5/":r.count>200?"/voice-v4/":"/voice-v3/")+idx+".m4a",speech:NARRATION[idx],options:q[1],correct:show?q[2]:null,counts,voters}:null,players:players.map(({id,name,score,answered})=>({id,name,score,answered:!!answered})),me,isHost:token===r.host_token};
+ return {code:r.code,phase:r.phase,number:r.qidx+1,total:totalCount(r),deadline:r.deadline,seconds:r.phase==="lobby"?r.seconds:timedSeconds(r),baseSeconds:r.seconds,canChange:r.count>300,doubleTime:r.count>300&&timedSeconds(r)>r.seconds&&r.phase!=="lobby",serverTime:now(),category:questionCategory(r),question:r.phase==="question"||r.phase==="reveal"?{text:q[0],audio:(idx>=279?"/voice-v6/":idx>=229?"/voice-v5/":r.count>200?"/voice-v4/":"/voice-v3/")+idx+".m4a",speech:NARRATION[idx],options:q[1],correct:show?q[2]:null,counts,voters}:null,players:players.map(({id,name,score,answered})=>({id,name,score,answered:!!answered})),me,isHost:token===r.host_token};
 }
 async function api(request,env,url){
  const db=env.DB,p=url.pathname;
@@ -39,7 +39,7 @@ async function api(request,env,url){
  if(Number(request.headers.get("content-length")||0)>8192)return err("Слишком длинный запрос.",413);
  let b;try{b=await request.json();}catch{return err("Некорректный запрос.");}if(!b||typeof b!=="object")return err("Некорректный запрос.");
  if(p==="/api/create"){
-  const count=300+([10,20,50,51,52,100,150].includes(Number(b.count))?Number(b.count):50), seconds=[15,20,30,45,60].includes(Number(b.seconds))?Number(b.seconds):30;
+  const count=600+([10,20,50,51,52,100,150].includes(Number(b.count))?Number(b.count):50), seconds=[15,20,30,45,60].includes(Number(b.seconds))?Number(b.seconds):30;
   const code=roomcode(), token=rand();await run(db,"INSERT INTO rooms(code,host_token,created_at,count,seconds) VALUES(?,?,?,?,?)",code,token,now(),count,seconds);
   return J({code,token});
  }
@@ -99,4 +99,5 @@ export default {async fetch(request,env){
  return new Response("Не найдено",{status:404});
  }catch(e){console.error("Quiz request failed",String(e));return err("Не удалось выполнить запрос. Попробуйте ещё раз.",500);}
 }};
+
 
